@@ -6,10 +6,10 @@ import { BottomSheet, Snap } from '../components/BottomSheet';
 import { CheckInCard, haptic } from '../components/CheckInCard';
 import { Field } from '../components/Field';
 import { PixelButton, PixelFrame, PixelProgress, PixelSprite, PixelText } from '../components/pixel';
-import { Critters, currentPeriod, FarmScene, PERIOD_TINT } from '../components/Scenery';
+import { Critters, currentPeriod, FarmScene, NightSky, PERIOD_TINT } from '../components/Scenery';
 import { ICON_HELP, ICON_PALETTE_SIL, LOGO, LOGO_COLORS } from '../data/sprites';
 import { Garden } from '../hooks/useGarden';
-import { makeStyles, useTheme, PX } from '../theme';
+import { makeStyles, moonlit, NightProvider, useTheme, PX } from '../theme';
 import { formatFriendly, greeting } from '../utils/date';
 import { AddHabitModal } from './AddHabitModal';
 import { HabitDetailModal } from './HabitDetailModal';
@@ -31,6 +31,8 @@ export function MainScreen({ garden }: { garden: Garden }) {
   const insets = useSafeAreaInsets();
   const width = Math.min(screenW, 600);
   const period = currentPeriod();
+  /** Intensidade do luar (no tema escuro o cenário já é noturno: mais de leve). */
+  const moon = period !== 'night' ? 0 : colors.mode === 'dark' ? 0.45 : 1;
 
   const [adding, setAdding] = useState(false);
   const [help, setHelp] = useState(false);
@@ -107,39 +109,39 @@ export function MainScreen({ garden }: { garden: Garden }) {
   );
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.scene.grass }]}>
+    <View style={[styles.root, { backgroundColor: moonlit(colors.scene.grass, moon) }]}>
       <StatusBar style={period === 'night' || colors.mode === 'dark' ? 'light' : 'dark'} />
 
       {/* ---------- fazendinha (vista de cima) ---------- */}
       <View style={{ position: 'absolute', top: 0, bottom: 0, left: (screenW - width) / 2, width }}>
-        <FarmScene
-          width={width}
-          height={screenH}
-          fieldTop={soilTop}
-          fieldBottom={fieldBottom}
-          visibleBottom={screenH - heights.collapsed}
-          night={period === 'night'}
-        />
-        <View
-          style={{ position: 'absolute', left: 0, right: 0, top: soilTop - 16 }}
-          onLayout={(e) => setFieldBottom(Math.round(soilTop - 16 + e.nativeEvent.layout.height - 14))}
-        >
-          <Field
-            habits={garden.habits}
-            today={garden.today}
+        {/* À noite, cenário e horta são recoloridos sob o luar (no tema escuro, mais de leve). */}
+        <NightProvider strength={moon}>
+          <FarmScene
             width={width}
-            ticks={ticks}
-            onSelect={setOpenId}
+            height={screenH}
+            fieldTop={soilTop}
+            fieldBottom={fieldBottom}
+            visibleBottom={screenH - heights.collapsed}
+            night={period === 'night'}
           />
-        </View>
-        <View
-          style={[
-            StyleSheet.absoluteFill,
-            // No tema escuro o cenário já tem tons de luar: a noite escurece menos.
-            { backgroundColor: colors.mode === 'dark' && period === 'night' ? 'rgba(10,25,50,0.25)' : PERIOD_TINT[period] },
-          ]}
-          pointerEvents="none"
-        />
+          <View
+            style={{ position: 'absolute', left: 0, right: 0, top: soilTop - 16 }}
+            onLayout={(e) => setFieldBottom(Math.round(soilTop - 16 + e.nativeEvent.layout.height - 14))}
+          >
+            <Field
+              habits={garden.habits}
+              today={garden.today}
+              width={width}
+              ticks={ticks}
+              onSelect={setOpenId}
+            />
+          </View>
+        </NightProvider>
+        {period === 'night' ? (
+          <NightSky width={width} fieldBottom={fieldBottom} />
+        ) : (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: PERIOD_TINT[period] }]} pointerEvents="none" />
+        )}
         <Critters width={width} height={screenH - heights.collapsed} period={period} />
       </View>
 

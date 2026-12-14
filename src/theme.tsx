@@ -220,6 +220,59 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
 export const useTheme = () => useContext(ThemeContext);
 
+// ================= noite (luar) =================
+
+const moonCache = new Map<string, string>();
+
+/**
+ * Cor sob o luar: tira parte da saturação, esfria (menos vermelho, mais azul)
+ * e escurece um pouco. `k` = intensidade (0 = dia, 1 = noite cheia).
+ */
+export function moonlit(hex: string, k = 1): string {
+  if (k <= 0 || hex[0] !== '#' || hex.length !== 7) return hex;
+  const key = hex + k;
+  const hit = moonCache.get(key);
+  if (hit) return hit;
+  const n = parseInt(hex.slice(1), 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const lum = 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2];
+  const MULT = [0.58, 0.7, 0.86];
+  const LIFT = [8, 12, 24];
+  const night = rgb.map((c, i) => Math.min(255, (c + (lum - c) * 0.35) * MULT[i] + LIFT[i]));
+  const out = '#' + rgb.map((c, i) => Math.round(c + (night[i] - c) * k).toString(16).padStart(2, '0')).join('');
+  moonCache.set(key, out);
+  return out;
+}
+
+const NightContext = createContext(0);
+/** Intensidade do luar no trecho atual da árvore (0 = sem luar). */
+export const useNight = () => useContext(NightContext);
+
+/**
+ * Pinta tudo o que estiver dentro sob o luar: as cores do cenário do tema e
+ * as sprites (PixelSprite) são convertidas com `moonlit`.
+ */
+export function NightProvider({ strength, children }: { strength: number; children: ReactNode }) {
+  const parent = useContext(ThemeContext);
+  const value = useMemo(() => {
+    if (strength <= 0) return parent;
+    const s = parent.colors.scene;
+    const m = (c: string) => moonlit(c, strength);
+    const mapRecord = (r: Record<string, string>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, m(v)]));
+    const scene: SceneTheme = {
+      grass: m(s.grass), grassLight: m(s.grassLight), grassDark: m(s.grassDark),
+      path: m(s.path), pathDark: m(s.pathDark), soil: m(s.soil), soilDark: m(s.soilDark), fence: m(s.fence),
+      tree: mapRecord(s.tree), flowers: s.flowers.map(m),
+    };
+    return { ...parent, colors: { ...parent.colors, scene } };
+  }, [parent, strength]);
+  return (
+    <NightContext.Provider value={strength}>
+      <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+    </NightContext.Provider>
+  );
+}
+
 type NamedStyles<T> = { [P in keyof T]: ViewStyle | TextStyle | ImageStyle };
 
 /** Cria estilos que dependem do tema, com cache por paleta. */

@@ -1,7 +1,7 @@
 import { memo, ReactNode, useEffect, useMemo } from 'react';
 import { Platform, Pressable, ScrollView, ScrollViewProps, StyleProp, Text, TextProps, View, ViewStyle } from 'react-native';
 import { Sprite } from '../data/sprites';
-import { Colors, FONT, FONT_SCALE, PX, SCENE, useTheme } from '../theme';
+import { Colors, FONT, FONT_SCALE, moonlit, PX, SCENE, useNight, useTheme } from '../theme';
 import { ColorOverrides, mix, rasterize } from '../utils/rasterize';
 
 // ---------- Texto ----------
@@ -45,6 +45,8 @@ interface PixelSpriteProps {
   /** Troca cores da paleta para esta sprite, ex.: { X: '#ff0000' }. */
   colors?: ColorOverrides;
   style?: StyleProp<ViewStyle>;
+  /** Emite luz própria: não é escurecida pelo luar (lampião, vaga-lumes). */
+  lit?: boolean;
 }
 
 type Rect = { x: number; y: number; w: number; h: number; color: string };
@@ -89,12 +91,18 @@ function spriteRects(pixels: (string | null)[][]) {
 }
 
 /** Renderiza a sprite como poucos retângulos (só os pixels coloridos). */
-function PixelSpriteImpl({ sprite, scale, outline = true, colors, style }: PixelSpriteProps) {
+function PixelSpriteImpl({ sprite, scale, outline = true, colors, style, lit }: PixelSpriteProps) {
   const colorKey = colors ? JSON.stringify(colors) : '';
+  const moon = useNight();
+  const night = lit ? 0 : moon;
   const shape = useMemo(
-    () => spriteRects(rasterize(sprite, outline, colors)),
+    () => {
+      const base = spriteRects(rasterize(sprite, outline, colors));
+      if (!night) return base;
+      return { ...base, rects: base.rects.map((r) => ({ ...r, color: moonlit(r.color, night) })) };
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sprite, outline, colorKey],
+    [sprite, outline, colorKey, night],
   );
 
   return (
@@ -119,6 +127,7 @@ export const PixelSprite = memo(
     a.sprite === b.sprite &&
     a.scale === b.scale &&
     a.outline === b.outline &&
+    a.lit === b.lit &&
     JSON.stringify(a.colors) === JSON.stringify(b.colors) &&
     JSON.stringify(a.style) === JSON.stringify(b.style),
 );

@@ -25,7 +25,8 @@ export const PERIOD_TINT: Record<Period, string> = {
   dawn: 'rgba(240,160,150,0.12)',
   day: 'transparent',
   dusk: 'rgba(225,115,60,0.16)',
-  night: 'rgba(8,22,48,0.46)',
+  // A noite não é uma tinta: é desenhada por <NightSky> (luar, vinheta e lampião).
+  night: 'transparent',
 };
 
 /** Ícone do período (sol, sol baixo, lua) para o cabeçalho. */
@@ -240,11 +241,15 @@ interface FarmProps {
   night: boolean;
 }
 
+/** Topo do quintal (logo abaixo do caminho que passa sob a horta). */
+const yardTopFor = (fieldBottom: number) => snap(fieldBottom + 3 * PX) + PATH_W + 3 * PX;
+/** Posição do lampião (canto superior esquerdo do sprite). */
+const lanternAt = (width: number, fieldBottom: number) => ({ x: snap(width * 0.56), y: yardTopFor(fieldBottom) - 2 * PX });
+
 function FarmSceneImpl({ width, height, fieldTop, fieldBottom, visibleBottom, night }: FarmProps) {
   const { colors } = useTheme();
   const sc = colors.scene;
   const ripple = usePingPong(1800);
-  const glow = usePingPong(1400);
   const tallGrass = { H: sc.grassLight, G: mix(sc.grass, sc.grassLight, 0.5), g: sc.grassDark };
   const tree = sc.tree;
 
@@ -270,7 +275,7 @@ function FarmSceneImpl({ width, height, fieldTop, fieldBottom, visibleBottom, ni
   const pathTop = snap(fieldTop - PATH_W - 3 * PX);
   const pathRightX = snap(width - PATH_W - 2 * PX);
   const pathBottom = snap(fieldBottom + 3 * PX);
-  const yardTop = pathBottom + PATH_W + 3 * PX;
+  const yardTop = yardTopFor(fieldBottom);
   const yardBottom = Math.max(yardTop + 60, visibleBottom - 6);
   const yardH = yardBottom - yardTop;
 
@@ -345,17 +350,9 @@ function FarmSceneImpl({ width, height, fieldTop, fieldBottom, visibleBottom, ni
       )}
 
       {/* lampião na esquina dos caminhos (acende à noite) */}
-      <View style={[styles.abs, { left: snap(width * 0.56), top: yardTop - 2 * PX }]}>
-        {night && (
-          <Animated.View style={[styles.lampGlow, { opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0.9] }) }]}>
-            {/* brilho oval em degraus (sem cantos duros) */}
-            <View style={[styles.glowRect, { left: 4 * PX, right: 4 * PX, top: 0, bottom: 0 }]} />
-            <View style={[styles.glowRect, { left: 2 * PX, right: 2 * PX, top: 2 * PX, bottom: 2 * PX }]} />
-            <View style={[styles.glowRect, { left: 0, right: 0, top: 4 * PX, bottom: 4 * PX }]} />
-            <View style={[styles.glowRect, { left: 5 * PX, right: 5 * PX, top: 3 * PX, bottom: 5 * PX }]} />
-          </Animated.View>
-        )}
-        <PixelSprite sprite={LANTERN} scale={PX} colors={night ? { Y: '#ffe08a', K: '#fff7d0' } : { Y: '#cfc7a0', K: '#e9e2c0' }} />
+      <View style={[styles.abs, { left: lanternAt(width, fieldBottom).x, top: lanternAt(width, fieldBottom).y }]}>
+        {/* À noite o brilho é desenhado por cima do luar, em <NightSky>. */}
+        <PixelSprite sprite={LANTERN} scale={PX} lit={night} colors={night ? { Y: '#ffe08a', K: '#fff7d0' } : { Y: '#cfc7a0', K: '#e9e2c0' }} />
       </View>
 
       <Bunny x={width * 0.2} y={pathTop - 9 * PX} fur={colors.mode === 'dark' ? '#cdbfb2' : '#ead6c4'} />
@@ -384,7 +381,7 @@ function Firefly({ area, seed }: { area: { w: number; h: number }; seed: number 
         ],
       }}
     >
-      <PixelSprite sprite={FIREFLY} scale={PX} outline={false} />
+      <PixelSprite sprite={FIREFLY} scale={PX} outline={false} lit />
     </Animated.View>
   );
 }
@@ -401,12 +398,64 @@ function CrittersImpl({ width, height, period }: { width: number; height: number
   );
 }
 
+// ================= noite =================
+
+/**
+ * Luzes da noite, por cima do cenário. O luar em si (cores frias) é feito
+ * recolorindo o cenário com <NightProvider>, não com uma camada por cima.
+ */
+/** Degraus da vinheta (de fora para dentro): bordas mais escuras, centro iluminado. */
+const VIGNETTE = [
+  { inset: 0, width: 3 * PX, color: 'rgba(14,22,58,0.22)' },
+  { inset: 3 * PX, width: 4 * PX, color: 'rgba(14,22,58,0.12)' },
+  { inset: 7 * PX, width: 5 * PX, color: 'rgba(14,22,58,0.06)' },
+];
+/** Poça de luz do lampião, em degraus de pixel (largura x altura em pixels de arte). */
+const POOL = [
+  { w: 46, h: 22 },
+  { w: 36, h: 18 },
+  { w: 26, h: 14 },
+  { w: 16, h: 10 },
+];
+
+function NightSkyImpl({ width, fieldBottom }: { width: number; fieldBottom: number }) {
+  const glow = usePingPong(1600);
+  const lamp = lanternAt(width, fieldBottom);
+  // Centro da luz: na base do lampião.
+  const cx = lamp.x + 3 * PX;
+  const cy = lamp.y + 9 * PX;
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      {VIGNETTE.map((v, i) => (
+        <View
+          key={i}
+          style={[styles.abs, { left: v.inset, right: v.inset, top: v.inset, bottom: v.inset, borderWidth: v.width, borderColor: v.color }]}
+        />
+      ))}
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1] }) }]}>
+        {POOL.map((p, i) => {
+          const w = p.w * PX;
+          const h = p.h * PX;
+          // Cada degrau é uma "elipse" de 3 retângulos sem cantos.
+          return (
+            <View key={i} style={[styles.abs, { left: snap(cx - w / 2), top: snap(cy - h / 2), width: w, height: h }]}>
+              <View style={[styles.glow, { left: 4 * PX, right: 4 * PX, top: 0, bottom: 0 }]} />
+              <View style={[styles.glow, { left: 2 * PX, right: 2 * PX, top: PX, bottom: PX }]} />
+              <View style={[styles.glow, { left: 0, right: 0, top: 3 * PX, bottom: 3 * PX }]} />
+            </View>
+          );
+        })}
+      </Animated.View>
+    </View>
+  );
+}
+
 /** Memorizados: o cenário só é redesenhado se o tamanho ou o horário mudar. */
 export const FarmScene = memo(FarmSceneImpl);
 export const Critters = memo(CrittersImpl);
+export const NightSky = memo(NightSkyImpl);
 
 const styles = StyleSheet.create({
   abs: { position: 'absolute' },
-  lampGlow: { position: 'absolute', left: -6 * PX, top: -5 * PX, width: 17 * PX, height: 15 * PX },
-  glowRect: { position: 'absolute', backgroundColor: 'rgba(255,224,138,0.12)' },
+  glow: { position: 'absolute', backgroundColor: 'rgba(255,214,120,0.07)' },
 });
