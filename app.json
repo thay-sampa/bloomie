@@ -33,7 +33,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#F7F4D5"
         }
-      ]
+      ],
+      "expo-status-bar"
     ]
   }
 }
